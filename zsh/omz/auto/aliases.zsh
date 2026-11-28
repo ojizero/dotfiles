@@ -127,7 +127,9 @@ function uvx {
   mise x "pipx:${pkg}" -- "${pkg%@*}" "$@"
 }
 
-alias v='nvim'
-alias nv='nvim'
-alias vm='nvim'
-alias vim='nvim'
+if command -v nvim >/dev/null 2>&1; then
+  alias v='nvim'
+  alias nv='nvim'
+  alias vm='nvim'
+  alias vim='nvim'
+fi
