@@ -1,0 +1,21 @@
+# Atlas: the Synology NAS. A minimal setup with mise, bash and Rex.
+#
+# `mise run setup:atlas` sends this directory to Atlas over SSH, together with
+# the shared bash, oh-my-posh and rex directories, and runs `mise bootstrap`
+# there. Atlas has no git and no clone of this repo, so every entry is a copy.
+#
+# Only Atlas applies this file. In this repo, mise also loads the root
+# mise.toml, and the two [dotfiles] tables conflict.
+
+[settings.dotfiles]
+
+default_mode = "copy"
+
+[dotfiles]
+
+"~/.bashrc" = "bashrc"
+"~/.local/share/dotfiles/bash" = "bash"
+"~/.local/share/dotfiles/oh-my-posh" = "oh-my-posh"
+"~/.config/rex" = "rex"
+"~/.config/mise/config.toml" = "config.toml"
+"~/.local/bin/rex-server" = "rex-server"

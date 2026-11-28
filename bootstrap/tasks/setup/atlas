@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#MISE description="Set up Atlas over SSH: mise, bash and Rex"
+set -euo pipefail
+
+cd "${MISE_PROJECT_ROOT}"
+
+# mise.run installs mise to ~/.local/bin/mise, and keeps one that is there.
+ssh atlas 'curl -fsSL https://mise.run | sh'
+
+# The remote run sends one directory. Put devices/atlas/ and the shared
+# directories it copies in one, with tracked files only, so local files such
+# as rex/local.lua stay here.
+source_dir=$(mktemp -d)
+trap 'rm -rf "${source_dir}"' EXIT
+git ls-files -z devices/atlas bash oh-my-posh rex | tar --null -T - -cf - | tar -xf - -C "${source_dir}"
+mv "${source_dir}"/devices/atlas/* "${source_dir}"
+rmdir "${source_dir}"/devices/atlas "${source_dir}"/devices
+
+mise bootstrap remote atlas --source "${source_dir}" "$@"
