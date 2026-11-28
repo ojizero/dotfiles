@@ -4,7 +4,7 @@ set -euo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 [[ $(uname -s) == Linux && $EUID != 0 ]] || fail 'Connect as the normal Linux desktop user, not root.'
-for cmd in ghostty gnome-session-inhibit gdbus python3 flock systemctl; do
+for cmd in gnome-session-inhibit gdbus python3 flock systemctl; do
   command -v "$cmd" >/dev/null || fail "Missing required desktop command: $cmd"
 done
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$UID}
@@ -12,13 +12,12 @@ export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTI
 exec 9>"$XDG_RUNTIME_DIR/dotfiles-gnome-login.lock"
 flock -n 9 || fail 'Another GNOME login task is already running.'
 
-mkdir -p "$HOME/.local/bin" "$HOME/.config/autostart"
+unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+mkdir -p "$HOME/.local/bin" "$unit_dir"
 cat > "$HOME/.local/bin/gnome-inhibit-and-lock" <<'INHIBIT'
 #!/usr/bin/env bash
 set -euo pipefail
-exec 8>"${XDG_RUNTIME_DIR:-/run/user/$UID}/gnome-inhibit-and-lock.lock"
-flock -n 8 || exit 0
-echo 'Keeping GNOME awake behind the lock screen. Leave this terminal running.'
+echo 'Keeping GNOME awake behind the lock screen.'
 # The child runs after the GNOME inhibitor is acquired. Locking explicitly
 # still works while idle inhibition prevents automatic idle/lock actions.
 exec gnome-session-inhibit --app-id=local.gnome-inhibit-and-lock \
@@ -48,15 +47,25 @@ exec gnome-session-inhibit --app-id=local.gnome-inhibit-and-lock \
   '
 INHIBIT
 chmod 755 "$HOME/.local/bin/gnome-inhibit-and-lock"
-python3 - <<'PY'
-from pathlib import Path
-helper = str(Path.home() / '.local/bin/gnome-inhibit-and-lock')
-helper = helper.replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$').replace('%', '%%')
-(Path.home() / '.config/autostart/gnome-inhibit-and-lock.desktop').write_text(
-    '[Desktop Entry]\nType=Application\nName=Keep GNOME awake and lock screen\n'
-    f'Exec=ghostty -e "{helper}"\nTerminal=false\nOnlyShowIn=GNOME;\n'
-    'X-GNOME-Autostart-enabled=true\n')
-PY
+# systemd starts the helper with each GNOME session and keeps one instance.
+cat > "$unit_dir/gnome-inhibit-and-lock.service" <<'UNIT'
+[Unit]
+Description=Keep GNOME awake behind the lock screen
+After=gnome-session.target
+PartOf=gnome-session.target
+
+[Service]
+ExecStart=%h/.local/bin/gnome-inhibit-and-lock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=gnome-session.target
+UNIT
+# Earlier versions started the helper in a Ghostty window from autostart.
+rm -f "$HOME/.config/autostart/gnome-inhibit-and-lock.desktop"
+systemctl --user daemon-reload
+systemctl --user enable gnome-inhibit-and-lock.service
 
 session_call() {
   local method=$1
@@ -147,14 +156,13 @@ fi
 keyring_unlocked=true
 python3 "$(dirname -- "${BASH_SOURCE[0]}")/unlock-login-keyring.py" || keyring_unlocked=false
 
-# Autostart normally launches Ghostty. If GNOME was already running, start the
-# same helper using its imported graphical environment. The helper is singleton.
+# The enabled unit starts with a new GNOME session. If GNOME was already
+# running, start it here. An inhibitor from an earlier version also counts.
 inhibitor_running() {
   pgrep -u "$UID" -f '(^|/)gnome-session-inhibit --app-id=local.gnome-inhibit-and-lock' >/dev/null
 }
 if ! inhibitor_running; then
-  systemd-run --user --collect --property=PartOf=graphical-session.target \
-    ghostty -e "$HOME/.local/bin/gnome-inhibit-and-lock"
+  systemctl --user start gnome-inhibit-and-lock.service
 fi
 deadline=$((SECONDS + 30))
 until inhibitor_running && session_call IsInhibited 4 2>/dev/null | grep -q '(true,)' && \
@@ -176,6 +184,6 @@ until screen_locked; do
   sleep 1
 done
 echo 'GNOME is running with idle/suspend inhibited and the screen locked.'
-echo 'Keep the Ghostty inhibitor window open.'
+echo 'Stop the inhibitor with: systemctl --user stop gnome-inhibit-and-lock'
 [[ $keyring_unlocked == true ]] || fail 'The login keyring is still locked. Run this task again to retry.'
 echo 'The login keyring is unlocked.'

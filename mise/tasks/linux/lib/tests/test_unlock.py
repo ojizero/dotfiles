@@ -159,10 +159,19 @@ class UnlockTests(unittest.TestCase):
         home.mkdir()
         runtime.mkdir()
         self.command('uname', '#!/bin/sh\necho Linux\n')
-        for cmd in ['ghostty', 'gnome-session-inhibit', 'flock', 'pgrep']:
+        for cmd in ['gnome-session-inhibit', 'flock']:
             self.command(cmd, '#!/bin/sh\nexit 0\n')
-        for cmd in ['sudo', 'systemctl', 'systemd-run']:
-            self.command(cmd, '#!/bin/sh\necho "unexpected desktop restart" >&2\nexit 99\n')
+        self.command('sudo', '#!/bin/sh\necho "unexpected desktop restart" >&2\nexit 99\n')
+        # The inhibitor runs while INHIBITOR_STATE exists; starting the unit creates it.
+        self.command('pgrep', '#!/bin/sh\ntest -f "$INHIBITOR_STATE"\n')
+        self.command('systemctl', '''#!/bin/sh
+printf '%s\\n' "$*" >> "$SYSTEMCTL_LOG"
+case "$*" in
+  '--user start '*) touch "$INHIBITOR_STATE" ;;
+  '--user '*) ;;
+  *) echo "unexpected desktop restart" >&2; exit 99 ;;
+esac
+''')
         self.command('gdbus', '''#!/bin/sh
 printf '%s\\n' "$*" >> "$DBUS_LOG"
 case "$*" in
@@ -182,7 +191,10 @@ esac
         (gi / 'repository/__init__.py').write_text(FAKE_GI)
         env = dict(self.env, HOME=str(home), XDG_RUNTIME_DIR=str(runtime),
                    DBUS_LOG=str(self.root / 'dbus.log'), SCREEN_STATE=str(self.root / 'locked'),
-                   PYTHONPATH=str(gi.parent), FAKE_KEYRING=str(self.root / 'keyring.json'))
+                   PYTHONPATH=str(gi.parent), FAKE_KEYRING=str(self.root / 'keyring.json'),
+                   SYSTEMCTL_LOG=str(self.root / 'systemctl.log'),
+                   INHIBITOR_STATE=str(self.root / 'inhibitor'))
+        Path(env['INHIBITOR_STATE']).touch()
         self.keyring_state(env)
         return env, home
 
@@ -201,9 +213,30 @@ esac
         result = self.run_remote(env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('screen locked', result.stdout)
-        self.assertIn('OnlyShowIn=GNOME;', (home / '.config/autostart/gnome-inhibit-and-lock.desktop').read_text())
+        self.assertIn('WantedBy=gnome-session.target',
+                      (home / '.config/systemd/user/gnome-inhibit-and-lock.service').read_text())
         self.assertTrue((home / '.local/bin/gnome-inhibit-and-lock').stat().st_mode & 0o100)
         self.assertNotIn('org.gnome.ScreenSaver.Lock\n', Path(env['DBUS_LOG']).read_text())
+        # The running inhibitor is reused; the unit is only enabled for the next login.
+        self.assertEqual(Path(env['SYSTEMCTL_LOG']).read_text().splitlines(),
+                         ['--user daemon-reload', '--user enable gnome-inhibit-and-lock.service'])
+
+    def test_starts_the_unit_when_no_inhibitor_runs(self):
+        env, home = self.prepare_running_gnome()
+        Path(env['INHIBITOR_STATE']).unlink()
+        result = self.run_remote(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('--user start gnome-inhibit-and-lock.service',
+                      Path(env['SYSTEMCTL_LOG']).read_text().splitlines())
+
+    def test_removes_the_old_ghostty_autostart_entry(self):
+        env, home = self.prepare_running_gnome()
+        autostart = home / '.config/autostart/gnome-inhibit-and-lock.desktop'
+        autostart.parent.mkdir(parents=True)
+        autostart.write_text('[Desktop Entry]\nExec=ghostty -e helper\n')
+        result = self.run_remote(env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(autostart.exists())
 
     def test_unlocked_keyring_is_reported_without_a_prompt(self):
         env, home = self.prepare_running_gnome()
@@ -248,7 +281,7 @@ esac
         self.assertIn('screen locked', result.stdout)
         self.assertIn('org.gnome.ScreenSaver.Lock\n', Path(env['DBUS_LOG']).read_text())
 
-        # The autostart terminal must also retain its inhibitor after this same
+        # The unit's helper must also retain its inhibitor after this same
         # timeout, rather than terminating its command and releasing inhibition.
         self.command('gnome-session-inhibit', '#!/bin/sh\nwhile [ "$1" != bash ]; do shift; done\nexec "$@"\n')
         Path(env['SCREEN_STATE']).unlink()
