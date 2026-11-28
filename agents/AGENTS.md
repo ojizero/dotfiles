@@ -46,4 +46,4 @@
   - Polaris (`polaris`, no SSH): the main MacBook Pro.
   - Obsidian (`fts-macbook`, hostname `Amir-Alkam`): a MacBook Pro.
   - Sagittarius A* (`sagittarius-a`): a MacBook Pro running Ubuntu.
-  - Atlas (`atlas`, no agents or dotfiles): a Synology DSM server.
+  - Atlas (`atlas`, no agents): a Synology DSM server with minimal tooling: bash, no git. Its setup is a subset of dotfiles; it has no workspaces and no dotfiles clone.

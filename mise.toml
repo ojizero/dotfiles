@@ -44,6 +44,19 @@ includes = ["bootstrap/tasks"]
 
 "~/workspace/self/dotfiles" = { url = "ssh://git@ssh-forge.ojizero.dev/ojizero/dotfiles.git", ref = "master" }
 
+# Atlas, the Synology NAS, gets a minimal setup from devices/atlas/ over SSH,
+# with `mise run setup:atlas`. It never runs this file.
+[bootstrap.remote.hosts.atlas]
+
+host = "atlas"
+# setup:atlas sends a directory with devices/atlas/ and the shared directories
+# it copies. Without the task, mise sends this source and stops on the missing
+# shared directories, so Atlas never gets the root mise.toml.
+source = "devices/atlas"
+# The setup:atlas task installs it with mise.run first. A Homebrew mise
+# cannot be sent to Atlas.
+remote_mise = "~/.local/bin/mise"
+
 [bootstrap.packages]
 
 # Homebrew formulae and font casks for every device. mise installs them itself

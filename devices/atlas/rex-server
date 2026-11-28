@@ -1,0 +1,16 @@
+#!/bin/sh
+# Start the Rex server on Atlas. DSM Task Scheduler runs this as your account
+# at boot. `rex server start` does nothing while a server runs, so you can also
+# run it by hand to start a server that stopped.
+set -eu
+
+# Task Scheduler may not set HOME. This script lives in ~/.local/bin.
+HOME=$(cd "$(dirname "$0")/../.." && pwd)
+export HOME
+cd "$HOME"
+
+# Rex terminals start the login shell, /bin/sh, and ~/.bashrc switches it to
+# full bash. They inherit this PATH, so mise is on it.
+export PATH="${HOME}/.local/bin:${PATH}"
+
+exec mise exec -- rex server start --tailscale --tailscale-hostname atlas-rex

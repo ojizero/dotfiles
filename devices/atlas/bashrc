@@ -1,0 +1,28 @@
+# ~/.bashrc on Atlas. DSM's /etc/profile sources this file in every login
+# shell, through /etc.defaults/.bashrc_profile.
+#
+# The login shell is /bin/sh: bash, which turns on POSIX mode after it reads
+# this file. The shared bashrc needs full bash, so an interactive sh starts
+# bash instead. That bash runs /etc/profile, and so this file, again.
+case $0 in
+  -sh | sh | */sh)
+    case $- in *i*) exec /bin/bash -l ;; esac
+    return 0
+    ;;
+esac
+
+# Atlas has copies of the shared files it needs, not a clone of the repo.
+export DOTFILES_PATH="${HOME}/.local/share/dotfiles"
+export PATH="${HOME}/.local/bin:${PATH}"
+
+source "${DOTFILES_PATH}/bash/bashrc"
+
+# oh-my-posh adds its prompt hook as a second PROMPT_COMMAND entry. Bash runs
+# every entry only from 5.1, and DSM has bash 4.4, which runs only the first.
+# So join the entries into one command.
+if ((${#PROMPT_COMMAND[@]} > 1)); then
+  printf -v prompt_command '%s; ' "${PROMPT_COMMAND[@]}"
+  unset PROMPT_COMMAND
+  PROMPT_COMMAND=${prompt_command%; }
+  unset prompt_command
+fi

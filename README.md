@@ -49,7 +49,9 @@ keeps xremap available outside this repo.
 All tasks are executable files. Global tasks live in `mise/tasks/`, linked to
 `~/.config/mise/tasks`. Repo tasks live in `bootstrap/tasks/`, selected by
 `[task_config].includes`. Each setup module calls its own `setup:*` task from
-its final hook. These setup tasks run only inside this repo.
+its final hook. These setup tasks run only inside this repo. `setup:atlas` is
+the exception: you run it yourself, and it sets up Atlas over SSH (see
+[Atlas](#atlas-minimal-setup)).
 
 Select `ubuntu-26.04` only for devices that run Ubuntu 26.04. Remove or review
 this module when the device changes OS release. Mise does not detect this
@@ -254,6 +256,69 @@ while your user manager runs (that is, while you are logged in to GNOME):
   scope named `snap.<snap>.<app>-<uuid>`, so they do not run in the agent desktop. Sway uses software
   rendering, because the GPU render node is only granted to the active seat. After a reboot nothing
   starts until you log in to GNOME: the disk is encrypted and auto-login and linger are off.
+
+### Atlas (minimal setup)
+
+Atlas, the Synology NAS (SSH host `atlas`), has no Homebrew, apt, git, or
+systemd user manager, so the device modules do not apply. Instead,
+[`devices/atlas/`](./devices/atlas) holds a minimal setup: mise, the shared
+bash, oh-my-posh and Rex configs, and a Rex server. Run it from this repo on
+another machine:
+
+```bash
+mise run setup:atlas
+```
+
+The task installs mise on Atlas with [mise.run](https://mise.run) into
+`~/.local/bin/mise`, then runs `mise bootstrap remote atlas`. That sends
+`devices/atlas/` and the shared `bash/`, `oh-my-posh/` and `rex/` (tracked
+files only), not the repo, and applies
+[`devices/atlas/mise.toml`](./devices/atlas/mise.toml) there. The task does
+not use the mise on this machine, because a Homebrew mise cannot run on Atlas.
+Atlas keeps copies, not links, so run the task again after you change a shared
+file.
+
+| On Atlas | From |
+|----------|------|
+| `~/.bashrc` | [`devices/atlas/bashrc`](./devices/atlas/bashrc): starts full bash, then loads the shared bashrc |
+| `~/.local/share/dotfiles/{bash,oh-my-posh}` | Copies of [`bash/`](./bash) and [`oh-my-posh/`](./oh-my-posh) |
+| `~/.config/rex` | A copy of [`rex/`](./rex) |
+| `~/.config/mise/config.toml` | [`devices/atlas/config.toml`](./devices/atlas/config.toml): zoxide, oh-my-posh and Rex, nothing else |
+| `~/.local/bin/rex-server` | [`devices/atlas/rex-server`](./devices/atlas/rex-server): starts Rex on the tailnet as `atlas-rex` |
+
+Rex comes from mise's `http` backend, because the Rex installer stops on DSM,
+which has no `/etc/os-release`. Update the tools on Atlas with `mise up`. A
+running Rex server keeps its version until it restarts.
+
+[`devices/atlas/bashrc`](./devices/atlas/bashrc) handles two DSM limits before
+and after it loads the shared bashrc:
+
+- DSM gives `/bin/sh` as the login shell and has no `chsh` to change it. That
+  is bash, which turns on POSIX mode after it reads the startup files. So an
+  interactive `sh` starts `/bin/bash -l` instead. Rex terminals start the login
+  shell too, so they get full bash the same way.
+- DSM has bash 4.4, which runs only the first entry of the `PROMPT_COMMAND`
+  array, and oh-my-posh adds its prompt hook as a second entry. So the wrapper
+  joins the entries into one command.
+
+Rex needs one manual step to start at boot: add
+[`devices/atlas/rex-server`](./devices/atlas/rex-server) to DSM Task Scheduler
+(Control Panel > Task Scheduler > Create > Triggered Task > User-defined
+script). Use user `oji`, event Boot-up, and the script
+`/var/services/homes/oji/.local/bin/rex-server`. Run the same script over SSH to
+start a server that stopped.
+
+On its first start, the server asks to join the tailnet as `atlas-rex`. Approve
+it with the link from `rex server tailscale login` on Atlas. Then add Atlas to
+your Rex hosts once, from any of your devices:
+
+```bash
+rex hosts add atlas https://atlas-rex.<tailnet>.ts.net
+```
+
+Your tailnet login is the credential: the server admits only its owner. Atlas
+skips `rex terminfo setup`, because its OpenSSH 8.2 is too old for Rex's ssh
+guard. Rex terminals on Atlas use `xterm-256color` instead.
 
 ### Homebrew
 

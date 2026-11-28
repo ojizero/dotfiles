@@ -1,0 +1,32 @@
+# The runtime mise config on Atlas, copied to ~/.config/mise/config.toml.
+# Atlas gets only these tools, not the workstation config in mise/config.toml.
+
+[tools]
+
+oh-my-posh = "latest"
+zoxide = "latest"
+
+# Rex publishes only the newest build of each channel, and its download URL
+# names a commit, not a version. So this URL always gets the newest build, and
+# the release list gives mise the version to show. Its official installer
+# stops on DSM, which has no /etc/os-release.
+[tools."http:rex"]
+
+version = "latest"
+url = "https://blob.superlogical.com/download/rex/preview/latest/rex-linux-amd64.tar.gz"
+version_list_url = "https://blob.superlogical.com/api/releases/rex/preview"
+version_json_path = ".version"
+# Preview versions look like prereleases, which mise skips unless told.
+prerelease = true
+
+[env]
+
+# Rex keeps its socket in $XDG_RUNTIME_DIR/rex, which DSM does not create.
+# It also keeps its Tailscale login here, so the folder must survive a reboot.
+REX_RUNTIME_DIR = "{{ env.HOME }}/.local/run/rex"
+
+[settings]
+
+minimum_release_age = "7d"
+# The release list holds only the newest Rex, so a cooldown would find none.
+minimum_release_age_excludes = ["http:rex"]

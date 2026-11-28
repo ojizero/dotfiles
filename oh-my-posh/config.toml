@@ -9,7 +9,7 @@ final_space = true
 
 [transient_prompt]
   # Segments do not run here, so read the env vars the session segment uses.
-  template = '{{ if or .Env.SSH_CONNECTION .Env.SSH_CLIENT }}<cyan>󰒋</> {{ else if .Env.REX_SESSION }}<magenta>󰞷</> {{ end }}❯ '
+  template = '{{ if or .Env.SSH_CONNECTION .Env.SSH_CLIENT }}<cyan>󰒋</> {{ else if .Env.REX_BLOCK }}<magenta>󰞷</> {{ end }}❯ '
   background = 'transparent'
   foreground_templates = ['{{if gt .Code 0}}red{{end}}', '{{if eq .Code 0}}green{{end}}']
 
@@ -19,7 +19,7 @@ final_space = true
   newline = true
 
   [[blocks.segments]]
-    template = '{{ if .SSHSession }}<cyan>󰒋</> <yellow>{{ .HostName }}</>: {{ else if .Env.REX_SESSION }}<magenta>󰞷</> {{ end }}'
+    template = '{{ if .SSHSession }}<cyan>󰒋</> <yellow>{{ .HostName }}</>: {{ else if .Env.REX_BLOCK }}<magenta>󰞷</> {{ end }}'
     background = 'transparent'
     type = 'session'
     style = 'plain'
