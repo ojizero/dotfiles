@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the internal screen off while the lid is closed
+After=gnome-session.target
+PartOf=gnome-session.target
+
+[Service]
+ExecStart=%h/.local/bin/gnome-lid-screen-off
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=gnome-session.target

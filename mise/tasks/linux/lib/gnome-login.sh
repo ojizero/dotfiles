@@ -13,6 +13,7 @@ exec 9>"$XDG_RUNTIME_DIR/dotfiles-gnome-login.lock"
 flock -n 9 || fail 'Another GNOME login task is already running.'
 
 unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+lib_dir=$(dirname -- "${BASH_SOURCE[0]}")
 mkdir -p "$HOME/.local/bin" "$unit_dir"
 cat > "$HOME/.local/bin/gnome-inhibit-and-lock" <<'INHIBIT'
 #!/usr/bin/env bash
@@ -65,8 +66,11 @@ WantedBy=gnome-session.target
 UNIT
 # Earlier versions started the helper in a Ghostty window from autostart.
 rm -f "$HOME/.config/autostart/gnome-inhibit-and-lock.desktop"
+# This unit keeps the internal screen off while the lid is closed.
+install -m 755 "$lib_dir/gnome-lid-screen-off" "$HOME/.local/bin/gnome-lid-screen-off"
+install -m 644 "$lib_dir/gnome-lid-screen-off.service" "$unit_dir/gnome-lid-screen-off.service"
 systemctl --user daemon-reload
-systemctl --user enable gnome-inhibit-and-lock.service
+systemctl --user enable gnome-inhibit-and-lock.service gnome-lid-screen-off.service
 
 session_call() {
   local method=$1
@@ -155,7 +159,7 @@ fi
 # caches the LUKS passphrase. Ask for it here when that cache had expired.
 # Report a locked keyring only after the screen is locked.
 keyring_unlocked=true
-python3 "$(dirname -- "${BASH_SOURCE[0]}")/unlock-login-keyring.py" || keyring_unlocked=false
+python3 "$lib_dir/unlock-login-keyring.py" || keyring_unlocked=false
 
 # The enabled unit starts with a new GNOME session. If GNOME was already
 # running, start it here. An inhibitor from an earlier version also counts.
@@ -165,6 +169,8 @@ inhibitor_running() {
 if ! inhibitor_running; then
   systemctl --user start gnome-inhibit-and-lock.service
 fi
+# Restart so that a new version of the script takes effect.
+systemctl --user restart gnome-lid-screen-off.service
 deadline=$((SECONDS + 30))
 until inhibitor_running && session_call IsInhibited 4 2>/dev/null | grep -q '(true,)'; do
   (( SECONDS < deadline )) || fail 'GNOME started, but suspend inhibition could not be verified.'

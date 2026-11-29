@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Keep the internal screen off while the lid is closed. A lit panel holds
+# the dGPU memory clock high, so the machine draws about 11 W more and the
+# fans run loud. GNOME does not blank the screen again when something wakes
+# it without input, so this sets Mutter's power save mode back to off (3).
+set -uo pipefail
+# A gdbus from Homebrew looks for the system bus under its own prefix.
+export DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
+
+mutter=(org.gnome.Mutter.DisplayConfig /org/gnome/Mutter/DisplayConfig
+  org.gnome.Mutter.DisplayConfig PowerSaveMode)
+
+turn_off_screen_if_lid_closed() {
+  local lid
+  lid=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower LidIsClosed 2>/dev/null)
+  [[ $lid == 'b true' ]] || return 0
+  [[ $(busctl --user get-property "${mutter[@]}" 2>/dev/null) != 'i 3' ]] || return 0
+  echo 'The lid is closed and the screen is on; turning the screen off.'
+  busctl --user set-property "${mutter[@]}" i 3
+}
+
+# Each line is a signal from Mutter (PowerSaveMode changed) or UPower (the
+# lid opened or closed). When one monitor stops, stop the other too, so the
+# loop ends and systemd restarts the service.
+signals() {
+  local mutter_monitor upower_monitor
+  gdbus monitor --session --dest org.gnome.Mutter.DisplayConfig \
+    --object-path /org/gnome/Mutter/DisplayConfig &
+  mutter_monitor=$!
+  gdbus monitor --system --dest org.freedesktop.UPower \
+    --object-path /org/freedesktop/UPower &
+  upower_monitor=$!
+  wait -n
+  kill "$mutter_monitor" "$upower_monitor" 2>/dev/null
+}
+
+turn_off_screen_if_lid_closed
+while read -r _; do
+  turn_off_screen_if_lid_closed
+done < <(signals)
+echo 'A D-Bus monitor stopped.' >&2
+exit 1

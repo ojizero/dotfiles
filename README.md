@@ -485,3 +485,11 @@ the task does not reboot or change LUKS credentials.
 
 Run `systemctl --user disable --now gnome-inhibit-and-lock` on the remote host
 to disable the inhibitor and screen-lock behavior on future GNOME logins.
+
+The task also installs and enables the `gnome-lid-screen-off` user unit. While
+the lid is closed, it keeps the internal screen off: when Mutter's
+`PowerSaveMode` changes or the lid closes, it sets `PowerSaveMode` back to 3
+(off). GNOME does not blank the screen again when something wakes it without
+input, and a lit panel keeps the dGPU power and the fans high. It does nothing
+while the lid is open. Run `systemctl --user disable --now gnome-lid-screen-off`
+to disable it.

@@ -11,6 +11,7 @@ import unittest
 TASK = Path(__file__).resolve().parents[2] / 'unlock'
 REMOTE = TASK.parent / 'lib/gnome-login.sh'
 KEYRING = TASK.parent / 'lib/unlock-login-keyring.py'
+LID = TASK.parent / 'lib/gnome-lid-screen-off'
 
 SSH = '''#!/usr/bin/env python3
 import json, os, pathlib, sys, time
@@ -112,7 +113,10 @@ class UnlockTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any('test-device-unlock' in call for call in state['calls']))
         self.assertEqual(state['payloads'], {'gnome-login.sh': REMOTE.read_text(),
-                                             'unlock-login-keyring.py': KEYRING.read_text()})
+                                             'unlock-login-keyring.py': KEYRING.read_text(),
+                                             'gnome-lid-screen-off': LID.read_text(),
+                                             'gnome-lid-screen-off.service':
+                                                 LID.with_suffix('.service').read_text()})
         self.assertIn('gnome-login.sh', state['calls'][-1][-1])
         self.assertIn('-t', state['calls'][-1])
 
@@ -221,9 +225,15 @@ esac
         self.assertIn('--inhibit=suspend', helper.read_text())
         self.assertNotIn('--inhibit=idle', helper.read_text())
         self.assertNotIn('org.gnome.ScreenSaver.Lock\n', Path(env['DBUS_LOG']).read_text())
+        self.assertTrue((home / '.local/bin/gnome-lid-screen-off').stat().st_mode & 0o100)
+        self.assertIn('WantedBy=gnome-session.target',
+                      (home / '.config/systemd/user/gnome-lid-screen-off.service').read_text())
         # The running inhibitor is reused; the unit is only enabled for the next login.
+        # The lid unit restarts so that a new script version takes effect.
         self.assertEqual(Path(env['SYSTEMCTL_LOG']).read_text().splitlines(),
-                         ['--user daemon-reload', '--user enable gnome-inhibit-and-lock.service'])
+                         ['--user daemon-reload',
+                          '--user enable gnome-inhibit-and-lock.service gnome-lid-screen-off.service',
+                          '--user restart gnome-lid-screen-off.service'])
 
     def test_starts_the_unit_when_no_inhibitor_runs(self):
         env, home = self.prepare_running_gnome()

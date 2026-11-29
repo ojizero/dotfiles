@@ -51,7 +51,8 @@ fi
 # Transfer the versioned helpers separately so the final SSH session has a real
 # terminal for sudo and the keyring passphrase. Passwords and private keys are
 # typed into that terminal, never put in argv.
-for helper in gnome-login.sh unlock-login-keyring.py; do
+for helper in gnome-login.sh unlock-login-keyring.py \
+  gnome-lid-screen-off gnome-lid-screen-off.service; do
   # shellcheck disable=SC2029 # $helper is a fixed file name, expanded locally.
   ssh "$device" "umask 077; mkdir -p ~/.local/lib/dotfiles; cat > ~/.local/lib/dotfiles/$helper" \
     < "$task_dir/lib/$helper"
