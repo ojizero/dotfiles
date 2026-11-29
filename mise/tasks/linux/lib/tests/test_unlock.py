@@ -215,7 +215,11 @@ esac
         self.assertIn('screen locked', result.stdout)
         self.assertIn('WantedBy=gnome-session.target',
                       (home / '.config/systemd/user/gnome-inhibit-and-lock.service').read_text())
-        self.assertTrue((home / '.local/bin/gnome-inhibit-and-lock').stat().st_mode & 0o100)
+        helper = home / '.local/bin/gnome-inhibit-and-lock'
+        self.assertTrue(helper.stat().st_mode & 0o100)
+        # Suspend only: GNOME must still blank the screen when idle.
+        self.assertIn('--inhibit=suspend', helper.read_text())
+        self.assertNotIn('--inhibit=idle', helper.read_text())
         self.assertNotIn('org.gnome.ScreenSaver.Lock\n', Path(env['DBUS_LOG']).read_text())
         # The running inhibitor is reused; the unit is only enabled for the next login.
         self.assertEqual(Path(env['SYSTEMCTL_LOG']).read_text().splitlines(),

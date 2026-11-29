@@ -473,10 +473,11 @@ leaves existing desktops on seat0 untouched and does not enable permanent
 automatic login. Select GNOME as that user's normal GDM session beforehand.
 
 The task installs and enables the `gnome-inhibit-and-lock` systemd user unit.
-It starts with each GNOME session, inhibits idle and suspend, then locks the
-screen. Other autostart apps continue starting behind the lock. It verifies both
-inhibitors and the screen lock before returning;
-`systemctl --user stop gnome-inhibit-and-lock` releases the inhibitors. There is
+It starts with each GNOME session, inhibits suspend, then locks the screen.
+Idle is not inhibited, so GNOME still blanks the screen after its idle delay.
+Other autostart apps continue starting behind the lock. It verifies the suspend
+inhibitor and the screen lock before returning;
+`systemctl --user stop gnome-inhibit-and-lock` releases the inhibitor. There is
 a brief unlocked desktop during startup. Automatic login does not unlock the
 login keyring, so apps using saved credentials may still need its password. Headless Sway is not
 part of this flow. If desktop startup fails, the temporary GDM override is restored;

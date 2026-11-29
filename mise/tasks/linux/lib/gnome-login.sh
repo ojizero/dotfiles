@@ -18,11 +18,12 @@ cat > "$HOME/.local/bin/gnome-inhibit-and-lock" <<'INHIBIT'
 #!/usr/bin/env bash
 set -euo pipefail
 echo 'Keeping GNOME awake behind the lock screen.'
-# The child runs after the GNOME inhibitor is acquired. Locking explicitly
-# still works while idle inhibition prevents automatic idle/lock actions.
+# The child runs after the GNOME inhibitor is acquired. Only suspend is
+# inhibited, so GNOME can still blank the screen after idle-delay. A lit
+# panel keeps the dGPU memory clock high and the fans loud.
 exec gnome-session-inhibit --app-id=local.gnome-inhibit-and-lock \
   --reason='Keep remote GNOME apps running behind a locked screen' \
-  --inhibit=idle --inhibit=suspend \
+  --inhibit=suspend \
   bash -c '
     locked() {
       gdbus call --session --timeout 3 --dest org.gnome.ScreenSaver \
@@ -165,9 +166,8 @@ if ! inhibitor_running; then
   systemctl --user start gnome-inhibit-and-lock.service
 fi
 deadline=$((SECONDS + 30))
-until inhibitor_running && session_call IsInhibited 4 2>/dev/null | grep -q '(true,)' && \
-      session_call IsInhibited 8 2>/dev/null | grep -q '(true,)'; do
-  (( SECONDS < deadline )) || fail 'GNOME started, but idle/suspend inhibition could not be verified.'
+until inhibitor_running && session_call IsInhibited 4 2>/dev/null | grep -q '(true,)'; do
+  (( SECONDS < deadline )) || fail 'GNOME started, but suspend inhibition could not be verified.'
   sleep 1
 done
 screen_locked() {
@@ -183,7 +183,7 @@ until screen_locked; do
   (( SECONDS < deadline )) || fail 'GNOME screen lock could not be verified.'
   sleep 1
 done
-echo 'GNOME is running with idle/suspend inhibited and the screen locked.'
+echo 'GNOME is running with suspend inhibited and the screen locked.'
 echo 'Stop the inhibitor with: systemctl --user stop gnome-inhibit-and-lock'
 [[ $keyring_unlocked == true ]] || fail 'The login keyring is still locked. Run this task again to retry.'
 echo 'The login keyring is unlocked.'

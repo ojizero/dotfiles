@@ -99,7 +99,7 @@ next tick. Check live capacity first.
 
 ## Behavior
 
-- On AC or above reserve, no suspend request; the existing GNOME idle/suspend
+- On AC or above reserve, no suspend request; the existing GNOME suspend
   inhibitor stays alive. Explicit logind lid rules ignore the lid on both AC
   and battery, allowing closed-lid operation down to the reserve.
 - Low battery must persist across the debounce interval. Invalid or missing
